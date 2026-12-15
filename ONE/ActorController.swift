@@ -151,7 +151,7 @@ final class ActorController: UIViewController, UIScrollViewDelegate {
         cover.centerXAnchor.constraint(equalTo: coverWrap.centerXAnchor).isActive = true
         cover.topAnchor.constraint(equalTo: coverWrap.topAnchor).isActive = true
         cover.bottomAnchor.constraint(equalTo: coverWrap.bottomAnchor).isActive = true
-        cover.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.62).isActive = true
+        cover.widthAnchor.constraint(equalTo: coverWrap.widthAnchor, multiplier: 0.62).isActive = true
         let ch = cover.heightAnchor.constraint(equalToConstant: 220)
         ch.isActive = true
         coverHeight = ch
