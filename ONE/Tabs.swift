@@ -17,11 +17,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         UITabBarItem.appearance().setTitleTextAttributes(
             [.font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
         UISegmentedControl.appearance().setTitleTextAttributes(
-            [.font: UIFont.systemFont(ofSize: 15)], for: .normal)
+            [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.white], for: .normal)
         UISegmentedControl.appearance().setTitleTextAttributes(
-            [.font: UIFont.systemFont(ofSize: 15)], for: .selected)
+            [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.black], for: .selected)
+        UISegmentedControl.appearance().selectedSegmentTintColor = .white
 
         let w = UIWindow(frame: UIScreen.main.bounds)
+        w.overrideUserInterfaceStyle = .dark
         w.backgroundColor = .black
         w.rootViewController = MainTabController()
         w.makeKeyAndVisible()

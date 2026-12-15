@@ -1,18 +1,46 @@
 import UIKit
 import AVFoundation
 
+// MARK: - 详情页图片（按原比例自适应高度）
+
+final class GalleryImageView: UIImageView {
+    private var ratioConstraint: NSLayoutConstraint?
+
+    init(path: String) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        contentMode = .scaleAspectFit
+        clipsToBounds = true
+        layer.cornerRadius = 8
+        backgroundColor = UIColor(red: 0.10, green: 0.12, blue: 0.15, alpha: 1)
+        let c = heightAnchor.constraint(equalTo: widthAnchor, multiplier: 0.75)
+        c.isActive = true
+        ratioConstraint = c
+        ONEImageLoader.shared.load(path) { [weak self] img in
+            guard let self = self, let img = img, img.size.width > 0 else { return }
+            self.image = img
+            let r = max(0.3, min(2.5, img.size.height / img.size.width))
+            let nc = self.heightAnchor.constraint(equalTo: self.widthAnchor, multiplier: r)
+            self.ratioConstraint?.isActive = false
+            nc.isActive = true
+            self.ratioConstraint = nc
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
 final class DetailController: UIViewController, ONEPlayerDelegate {
     private let item: ONEItem
     private let playerView = ONEPlayerView()
     private let scroll = UIScrollView()
     private let stack = UIStackView()
+    private let gallery = UIStackView()
     private let titleLabel = UILabel()
     private let favBtn = UIButton(type: .system)
-    private let descLabel = UILabel()
+    private let infoLabel = UILabel()
     private let statusLabel = UILabel()
-    private let cover = UIImageView()
     private var detail: [String: Any] = [:]
-    private var loaded = false
 
     init(item: ONEItem) {
         self.item = item
@@ -38,6 +66,8 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
         stack.axis = .vertical
         stack.spacing = 10
         stack.alignment = .fill
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.layoutMargins = UIEdgeInsets(top: 0, left: 12, bottom: 24, right: 12)
 
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -51,11 +81,14 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
             stack.widthAnchor.constraint(equalTo: scroll.widthAnchor)
         ])
 
-        // 播放器
+        // 播放器（无视频源时折叠）
         playerView.delegate = self
         stack.addArrangedSubview(playerView)
         playerView.translatesAutoresizingMaskIntoConstraints = false
-        playerView.heightAnchor.constraint(equalTo: playerView.widthAnchor, multiplier: 9.0 / 16.0).isActive = true
+        let aspect = playerView.heightAnchor.constraint(equalTo: playerView.widthAnchor,
+                                                        multiplier: 9.0 / 16.0)
+        aspect.priority = UILayoutPriority(999)
+        aspect.isActive = true
 
         // 标题 + 收藏
         let head = UIStackView()
@@ -64,43 +97,40 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
         head.spacing = 8
         titleLabel.numberOfLines = 0
         titleLabel.textColor = .white
-        titleLabel.font = .boldSystemFont(ofSize: 19)
+        titleLabel.font = .boldSystemFont(ofSize: 20)
         titleLabel.text = item.title
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         head.addArrangedSubview(titleLabel)
         favBtn.setTitle("♡ 收藏", for: .normal)
-        favBtn.setTitleColor(.white, for: .normal)
+        favBtn.setTitleColor(UIColor(red: 0.78, green: 0.82, blue: 0.85, alpha: 1), for: .normal)
         favBtn.titleLabel?.font = .systemFont(ofSize: 15)
         favBtn.contentHorizontalAlignment = .center
         favBtn.addTarget(self, action: #selector(toggleFav), for: .touchUpInside)
         favBtn.setContentHuggingPriority(.required, for: .horizontal)
+        favBtn.setContentCompressionResistancePriority(.required, for: .horizontal)
         head.addArrangedSubview(favBtn)
         stack.addArrangedSubview(head)
 
         // 状态
-        statusLabel.textColor = UIColor(white: 0.55, alpha: 1)
+        statusLabel.textColor = UIColor(red: 0.60, green: 0.64, blue: 0.68, alpha: 1)
         statusLabel.font = .systemFont(ofSize: 14)
         statusLabel.numberOfLines = 0
         statusLabel.text = "加载中…"
         stack.addArrangedSubview(statusLabel)
 
-        // 简介
-        descLabel.textColor = UIColor(white: 0.8, alpha: 1)
-        descLabel.font = .systemFont(ofSize: 15)
-        descLabel.numberOfLines = 0
-        stack.addArrangedSubview(descLabel)
+        // 作者 + 正文
+        infoLabel.textColor = UIColor(red: 0.72, green: 0.76, blue: 0.81, alpha: 1)
+        infoLabel.font = .systemFont(ofSize: 15)
+        infoLabel.numberOfLines = 0
+        stack.addArrangedSubview(infoLabel)
 
-        // 封面
-        cover.contentMode = .scaleAspectFit
-        cover.backgroundColor = .black
-        stack.addArrangedSubview(cover)
+        // 图集（封面 + download_images + multiple_pic + 正文内图片）
+        gallery.axis = .vertical
+        gallery.spacing = 10
+        gallery.alignment = .fill
+        stack.addArrangedSubview(gallery)
 
-        stack.setCustomSpacing(4, after: stack.arrangedSubviews[0])
-
-        if !item.thumb.isEmpty {
-            ONEImageLoader.shared.load(item.thumb) { [weak self] img in
-                self?.cover.image = img
-            }
-        }
+        stack.setCustomSpacing(6, after: stack.arrangedSubviews[0])
         refreshFav()
         loadDetail()
     }
@@ -114,40 +144,104 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
         refreshFav()
     }
 
+    // MARK: 加载
+
     private func loadDetail() {
+        statusLabel.text = "加载中…"
         DispatchQueue.global(qos: .userInitiated).async {
             ONEApi.shared.bootstrap()
             let d = ONEApi.shared.detail(self.item.id)
+            let err = ONEApi.shared.lastError
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
+                if d.isEmpty {
+                    self.statusLabel.text = "详情加载失败" + (err.isEmpty ? "" : "：" + err)
+                    return
+                }
                 self.detail = d
                 self.applyDetail()
             }
         }
     }
 
+    private func str(_ k: String) -> String {
+        if let v = detail[k] as? String { return v }
+        return ""
+    }
+
     private func applyDetail() {
         if let t = detail["title"] as? String, !t.isEmpty {
             titleLabel.text = t
-            navigationItem.title = t
         }
-        if let desc = detail["desc"] as? String, !desc.isEmpty {
-            descLabel.text = desc
+        refreshFav()
+
+        // 正文：content → video_content → description
+        var raw = str("content")
+        if raw.isEmpty { raw = str("video_content") }
+        if raw.isEmpty { raw = str("description") }
+        let body = htmlToText(raw)
+        let author = str("author")
+        let text = (author.isEmpty ? "" : author + "\n\n") + body
+        infoLabel.text = text
+        infoLabel.isHidden = text.isEmpty
+
+        // 图片池
+        var paths: [String] = []
+        func add(_ s: String) {
+            let p = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !p.isEmpty && !p.hasPrefix("data:") && !paths.contains(p) { paths.append(p) }
         }
+        add(str("thumb"))
+        if paths.isEmpty { add(item.thumb) }
+        if let arr = detail["download_images"] as? [Any] {
+            for a in arr { if let s = a as? String { add(s) } }
+        }
+        if let arr = detail["multiple_pic"] as? [Any] {
+            for a in arr {
+                if let s = a as? String {
+                    add(s)
+                } else if let d = a as? [String: Any] {
+                    if let s = d["url"] as? String { add(s) }
+                    else if let s = d["pic"] as? String { add(s) }
+                }
+            }
+        }
+        for s in imagesFromHTML(str("content")) { add(s) }
+        for s in imagesFromHTML(str("video_content")) { add(s) }
+        for s in imagesFromHTML(str("description")) { add(s) }
+
+        for v in gallery.arrangedSubviews {
+            gallery.removeArrangedSubview(v)
+            v.removeFromSuperview()
+        }
+        for p in paths {
+            gallery.addArrangedSubview(GalleryImageView(path: p))
+        }
+
+        // 播放源
         let vid = firstVideoURL()
+        let mid = detail["model_id"] as? Int ?? item.modelId
+        let modelName = ONEConst.models.first(where: { $0.0 == mid })?.1 ?? "内容"
         if vid.isEmpty {
-            statusLabel.text = "该条目没有视频源"
-            return
+            playerView.isHidden = true
+            statusLabel.text = modelName + " · 该条目没有视频源，图片见下方"
+        } else {
+            playerView.isHidden = false
+            if !str("video_download").isEmpty {
+                var t = "完整版"
+                let len = str("length"), size = str("size")
+                if !len.isEmpty { t += " · " + len }
+                if !size.isEmpty { t += " · " + size }
+                statusLabel.text = t
+            } else {
+                statusLabel.text = "播放源已就绪"
+            }
+            playerView.load(url: vid, title: item.title)
         }
-        statusLabel.text = "完整直链 · " + (detail["length"] as? String ?? "")
-        playerView.load(url: vid, title: item.title)
     }
 
     private func firstVideoURL() -> String {
-        func s(_ k: String) -> String {
-            if let v = detail[k] as? String { return v }
-            return ""
-        }
+        let s = str
         if !s("video_download").isEmpty { return build(s("video_download"), kind: "video") }
         if !s("video_hls").isEmpty { return build(s("video_hls"), kind: "hls") }
         if !s("video_hls_h265").isEmpty { return build(s("video_hls_h265"), kind: "hls") }
@@ -172,6 +266,43 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
         var p = path
         if !p.hasPrefix("/") { p = "/" + p }
         return b + p
+    }
+
+    // MARK: HTML 处理
+
+    private func htmlToText(_ html: String) -> String {
+        var s = html
+        s = s.replacingOccurrences(of: "(?i)<br\\s*/?>", with: "\n", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?i)</p\\s*>", with: "\n", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?i)</div\\s*>", with: "\n", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?i)</figure\\s*>", with: "\n", options: .regularExpression)
+        s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        let entities: [(String, String)] = [
+            ("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"),
+            ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&#160;", " ")
+        ]
+        for (k, v) in entities {
+            s = s.replacingOccurrences(of: k, with: v)
+        }
+        s = s.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\\n[ \\t]+", with: "\n", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func imagesFromHTML(_ html: String) -> [String] {
+        guard !html.isEmpty,
+              let re = try? NSRegularExpression(pattern: "<img[^>]+src=[\"']([^\"']+)[\"']",
+                                                options: [.caseInsensitive]) else { return [] }
+        let ns = html as NSString
+        var out: [String] = []
+        for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            if m.numberOfRanges > 1 {
+                let s = ns.substring(with: m.range(at: 1))
+                if !s.isEmpty && !out.contains(s) { out.append(s) }
+            }
+        }
+        return out
     }
 
     // MARK: 播放器回调

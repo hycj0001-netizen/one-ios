@@ -2,6 +2,42 @@ import UIKit
 import AVFoundation
 import MediaPlayer
 
+/// 进度条：点按轨道任意位置直接跳转（对齐安卓 SeekBar），之后仍可拖动。
+final class ONESlider: UISlider {
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        guard isEnabled else { return super.beginTracking(touch, with: event) }
+        jump(to: touch)
+        sendActions(for: .touchDown)
+        return true
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        jump(to: touch)
+        sendActions(for: .valueChanged)
+        return true
+    }
+
+    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        sendActions(for: .touchUpInside)
+    }
+
+    override func cancelTracking(with event: UIEvent?) {
+        sendActions(for: .touchCancel)
+    }
+
+    private func jump(to touch: UITouch) {
+        let track = trackRect(forBounds: bounds)
+        let thumb = thumbRect(forBounds: bounds, trackRect: track, value: value)
+        let half = max(0, thumb.width / 2)
+        let minX = track.minX + half
+        let maxX = track.maxX - half
+        guard maxX > minX else { return }
+        let x = min(max(touch.location(in: self).x, minX), maxX)
+        let frac = Float((x - minX) / (maxX - minX))
+        value = minimumValue + frac * (maximumValue - minimumValue)
+    }
+}
+
 protocol ONEPlayerDelegate: AnyObject {
     func playerRequestFullscreen(_ p: ONEPlayerView)
     func playerRequestSubtitle(_ p: ONEPlayerView)
@@ -32,7 +68,7 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
     private let loopBtn = UIButton(type: .system)
     private let lockBtn = UIButton(type: .system)
     private let subBtn = UIButton(type: .system)
-    private let slider = UISlider()
+    private let slider = ONESlider()
     private let timeLabel = UILabel()
     private let totalLabel = UILabel()
     private let hintLabel = UILabel()
