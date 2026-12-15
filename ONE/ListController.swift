@@ -433,8 +433,7 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         // 演员条目：有 main_name / 无 model_id 时当作演员，展示其作品
         let looksActor = it.raw["main_name"] != nil && it.modelId == 0
         if looksActor {
-            let c = ONECat("actor_\(it.id)", it.title, .actorWorks(it.id))
-            let vc = ListController(cat: c)
+            let vc = ActorController(actor: it)
             navigationController?.pushViewController(vc, animated: true)
             return
         }
