@@ -158,13 +158,20 @@ final class FindController: UIViewController {
     }
 }
 
-// MARK: - 点播：标签 + 排序
+// MARK: - 点播：搜索 + 标签胶囊 + 排序
 
-final class VodController: UIViewController {
-    private let tagSeg = UISegmentedControl()
-    private let sortSeg = UISegmentedControl(items: ["按发布时间", "按最受欢迎"])
+final class VodController: UIViewController, UITextFieldDelegate {
+    private let search = UITextField()
+    private let chipScroll = UIScrollView()
+    private let chipStack = UIStackView()
+    private var chips: [UIButton] = []
+    private let sortBar = UIStackView()
+    private let byDate = UIButton(type: .system)
+    private let byHot = UIButton(type: .system)
     private let content = ListController(cat: ONECat("vod", "点播", .discovery(model: 6, tag: 0, sort: "published_at")))
     private let tagList: [(Int, String)] = [(0, "全部")] + ONEConst.tags
+    private var curTag = 0
+    private var curSort = "published_at"
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -172,48 +179,155 @@ final class VodController: UIViewController {
         addChild(content)
         view.addSubview(content.view)
 
-        for (i, t) in tagList.enumerated() {
-            tagSeg.insertSegment(withTitle: t.1, at: i, animated: false)
-        }
-        tagSeg.selectedSegmentIndex = 0
-        sortSeg.selectedSegmentIndex = 0
+        search.textColor = .white
+        search.font = .systemFont(ofSize: 16)
+        search.backgroundColor = UIColor(white: 0.12, alpha: 1)
+        search.layer.cornerRadius = 10
+        search.clipsToBounds = true
+        search.returnKeyType = .search
+        search.clearButtonMode = .whileEditing
+        search.attributedPlaceholder = NSAttributedString(
+            string: "片名、关键词…",
+            attributes: [.foregroundColor: UIColor(red: 0.47, green: 0.50, blue: 0.55, alpha: 1)])
+        search.delegate = self
+        search.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 40))
+        search.leftViewMode = .always
+        view.addSubview(search)
 
-        view.addSubview(tagSeg)
-        view.addSubview(sortSeg)
+        chipScroll.showsHorizontalScrollIndicator = false
+        chipScroll.alwaysBounceHorizontal = true
+        chipStack.axis = .horizontal
+        chipStack.spacing = 8
+        chipStack.alignment = .center
+        chipScroll.addSubview(chipStack)
+        view.addSubview(chipScroll)
+        buildChips()
+
+        byDate.setTitle("按发布时间", for: .normal)
+        byHot.setTitle("按最受欢迎", for: .normal)
+        for b in [byDate, byHot] {
+            b.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
+        }
+        byDate.addTarget(self, action: #selector(tapDate), for: .touchUpInside)
+        byHot.addTarget(self, action: #selector(tapHot), for: .touchUpInside)
+        sortBar.axis = .horizontal
+        sortBar.distribution = .fillEqually
+        sortBar.addArrangedSubview(byDate)
+        sortBar.addArrangedSubview(byHot)
+        view.addSubview(sortBar)
+
         content.view.translatesAutoresizingMaskIntoConstraints = false
-        tagSeg.translatesAutoresizingMaskIntoConstraints = false
-        sortSeg.translatesAutoresizingMaskIntoConstraints = false
+        search.translatesAutoresizingMaskIntoConstraints = false
+        chipScroll.translatesAutoresizingMaskIntoConstraints = false
+        chipStack.translatesAutoresizingMaskIntoConstraints = false
+        sortBar.translatesAutoresizingMaskIntoConstraints = false
 
         NSLayoutConstraint.activate([
-            tagSeg.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
-            tagSeg.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            tagSeg.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            sortSeg.topAnchor.constraint(equalTo: tagSeg.bottomAnchor, constant: 6),
-            sortSeg.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            sortSeg.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            content.view.topAnchor.constraint(equalTo: sortSeg.bottomAnchor, constant: 6),
+            search.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            search.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            search.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            search.heightAnchor.constraint(equalToConstant: 40),
+
+            chipScroll.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 8),
+            chipScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            chipScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            chipScroll.heightAnchor.constraint(equalToConstant: 42),
+
+            chipStack.topAnchor.constraint(equalTo: chipScroll.contentLayoutGuide.topAnchor),
+            chipStack.bottomAnchor.constraint(equalTo: chipScroll.contentLayoutGuide.bottomAnchor),
+            chipStack.leadingAnchor.constraint(equalTo: chipScroll.contentLayoutGuide.leadingAnchor, constant: 12),
+            chipStack.trailingAnchor.constraint(equalTo: chipScroll.contentLayoutGuide.trailingAnchor, constant: -12),
+            chipStack.heightAnchor.constraint(equalTo: chipScroll.frameLayoutGuide.heightAnchor),
+
+            sortBar.topAnchor.constraint(equalTo: chipScroll.bottomAnchor, constant: 2),
+            sortBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            sortBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            sortBar.heightAnchor.constraint(equalToConstant: 38),
+
+            content.view.topAnchor.constraint(equalTo: sortBar.bottomAnchor, constant: 2),
             content.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             content.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             content.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
         ])
 
-        tagSeg.addTarget(self, action: #selector(onTag), for: .valueChanged)
-        sortSeg.addTarget(self, action: #selector(onSort), for: .valueChanged)
+        paintChips()
+        paintSort()
     }
 
-    @objc private func onTag() {
-        rebuild()
+    private func buildChips() {
+        for (i, t) in tagList.enumerated() {
+            let b = UIButton(type: .system)
+            b.setTitle(t.1, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
+            b.contentEdgeInsets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
+            b.layer.cornerRadius = 17
+            b.tag = i
+            b.addTarget(self, action: #selector(tapChip(_:)), for: .touchUpInside)
+            chips.append(b)
+            chipStack.addArrangedSubview(b)
+        }
     }
 
-    @objc private func onSort() {
-        rebuild()
+    private func paintChips() {
+        for (i, b) in chips.enumerated() {
+            let on = tagList[i].0 == curTag
+            b.backgroundColor = on ? UIColor(red: 0.18, green: 0.49, blue: 1.0, alpha: 1)
+                                   : UIColor(white: 0.14, alpha: 1)
+            b.setTitleColor(on ? .white : UIColor(red: 0.60, green: 0.64, blue: 0.68, alpha: 1),
+                            for: .normal)
+        }
     }
 
-    private func rebuild() {
-        let ti = max(0, min(tagSeg.selectedSegmentIndex, tagList.count - 1))
-        let tag = tagList[ti].0
-        let sort = sortSeg.selectedSegmentIndex == 1 ? "like_number" : "published_at"
-        content.setCat(ONECat("vod_\(tag)_\(sort)", "点播", .discovery(model: 6, tag: tag, sort: sort)))
+    private func paintSort() {
+        let d = (curSort == "published_at")
+        let blue = UIColor(red: 0.18, green: 0.49, blue: 1.0, alpha: 1)
+        let gray = UIColor(red: 0.55, green: 0.60, blue: 0.66, alpha: 1)
+        byDate.setTitleColor(d ? blue : gray, for: .normal)
+        byHot.setTitleColor(d ? gray : blue, for: .normal)
+    }
+
+    @objc private func tapChip(_ sender: UIButton) {
+        let i = sender.tag
+        guard i >= 0, i < tagList.count else { return }
+        curTag = tagList[i].0
+        paintChips()
+        reload()
+    }
+
+    @objc private func tapDate() {
+        if curSort == "published_at" { return }
+        curSort = "published_at"
+        paintSort()
+        reload()
+    }
+
+    @objc private func tapHot() {
+        if curSort == "like_number" { return }
+        curSort = "like_number"
+        paintSort()
+        reload()
+    }
+
+    private func reload() {
+        search.text = ""
+        content.setCat(ONECat("vod_\(curTag)_\(curSort)", "点播",
+                              .discovery(model: 6, tag: curTag, sort: curSort)))
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        textField.resignFirstResponder()
+        let kw = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if kw.isEmpty {
+            reload()
+        } else {
+            content.setSearch(kw)
+        }
+        return true
+    }
+
+    func textFieldShouldClear(_ textField: UITextField) -> Bool {
+        DispatchQueue.main.async { self.reload() }
+        return true
     }
 }
 

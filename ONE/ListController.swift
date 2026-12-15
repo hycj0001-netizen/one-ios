@@ -132,6 +132,9 @@ final class ItemCell: UITableViewCell {
     private let col = UIStackView()
     private let row = UIStackView()
     private var thumbPath = ""
+    private var ratio: CGFloat = 0.75
+    private var ratioConstraint: NSLayoutConstraint?
+    var onHeightChange: (() -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -176,9 +179,11 @@ final class ItemCell: UITableViewCell {
             row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
             row.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
             row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10),
-            thumb.widthAnchor.constraint(equalToConstant: 112),
-            thumb.heightAnchor.constraint(equalToConstant: 148)
+            thumb.widthAnchor.constraint(equalToConstant: 118)
         ])
+        ratioConstraint = thumb.heightAnchor.constraint(equalTo: thumb.widthAnchor,
+                                                        multiplier: ratio)
+        ratioConstraint?.isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -191,12 +196,25 @@ final class ItemCell: UITableViewCell {
         metaLabel.text = item.meta
         thumb.image = nil
         thumbPath = item.thumb
+        setRatio(0.75, notify: false)
         if item.thumb.isEmpty { return }
         let path = item.thumb
         ONEImageLoader.shared.load(path) { [weak self] img in
-            guard let self = self, self.thumbPath == path else { return }
+            guard let self = self, self.thumbPath == path, let img = img,
+                  img.size.width > 0 else { return }
             self.thumb.image = img
+            let r = max(0.6, min(1.6, img.size.height / img.size.width))
+            self.setRatio(r, notify: true)
         }
+    }
+
+    private func setRatio(_ r: CGFloat, notify: Bool) {
+        if abs(r - ratio) < 0.01 { return }
+        ratio = r
+        ratioConstraint?.isActive = false
+        ratioConstraint = thumb.heightAnchor.constraint(equalTo: thumb.widthAnchor, multiplier: r)
+        ratioConstraint?.isActive = true
+        if notify { onHeightChange?() }
     }
 }
 
@@ -211,6 +229,7 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
     private var cat: ONECat
     private var started = false
     private var lastShownDate = ""
+    private var keyword = ""
 
     init(cat: ONECat) {
         self.cat = cat
@@ -300,6 +319,7 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
 
     func setCat(_ c: ONECat) {
         cat = c
+        keyword = ""
         title = c.name
         rows.removeAll()
         lastShownDate = ""
@@ -310,6 +330,20 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         table.reloadData()
         showStatus("正在加载…")
         loadNext()
+    }
+
+    /// 搜索模式：结果用同一套列表展示；keyword 为空则回到分类。
+    func setSearch(_ kw: String) {
+        keyword = kw
+        rows.removeAll()
+        lastShownDate = ""
+        page = 0
+        noMore = false
+        loading = false
+        started = true
+        table.reloadData()
+        showStatus(kw.isEmpty ? "正在加载…" : "正在搜索…")
+        loadNext(force: true)
     }
 
     private func showStatus(_ text: String?) {
@@ -337,6 +371,7 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         loading = true
         let p = page + 1
         let theCat = cat
+        let kw = keyword
         if rows.isEmpty {
             showStatus(nil)
             spinner.startAnimating()
@@ -345,11 +380,16 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
             ONEApi.shared.bootstrap(force: force)
             var got: [ONEItem] = []
             if ONEApi.shared.lastError.isEmpty {
-                got = ONEApi.shared.pageItems(cat: theCat, page: p)
+                if kw.isEmpty {
+                    got = ONEApi.shared.pageItems(cat: theCat, page: p)
+                } else {
+                    got = ONEApi.shared.search(kw, page: p)
+                }
             }
             let err = ONEApi.shared.lastError
             DispatchQueue.main.async { [weak self] in
-                guard let self = self, self.cat.id == theCat.id else { return }
+                guard let self = self, self.cat.id == theCat.id,
+                      self.keyword == kw else { return }
                 self.loading = false
                 self.spinner.stopAnimating()
                 self.table.refreshControl?.endRefreshing()
@@ -417,6 +457,11 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
                 return cell
             }
             let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath) as! ItemCell
+            cell.onHeightChange = { [weak self] in
+                guard let self = self else { return }
+                self.table.beginUpdates()
+                self.table.endUpdates()
+            }
             cell.fill(it)
             return cell
         }
