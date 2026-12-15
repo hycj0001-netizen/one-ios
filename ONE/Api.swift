@@ -159,7 +159,7 @@ final class ONEApi {
     static let shared = ONEApi()
 
     private(set) var host: String = ""
-    private(set) var uuid: String = UUID().uuidString
+    private(set) var uuid: String = UUID().uuidString.lowercased()
     private(set) var token: String = ""
     private(set) var userKey: String = ""
     private var lastTs: Int64 = 0
