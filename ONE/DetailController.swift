@@ -22,6 +22,10 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        return .portrait
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
@@ -207,10 +211,16 @@ final class FullscreenController: UIViewController, ONEPlayerDelegate {
         return .allButUpsideDown
     }
 
+    override var prefersStatusBarHidden: Bool { return true }
+    override var prefersHomeIndicatorAutoHidden: Bool { return true }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { return .all }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        modalPresentationCapturesStatusBarAppearance = true
         playerView.delegate = self
+        playerView.setFullscreenUI(true)
         view.addSubview(playerView)
         playerView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -225,12 +235,38 @@ final class FullscreenController: UIViewController, ONEPlayerDelegate {
         playerView.setSubtitleOffset(subtitleOffset)
     }
 
-    func playerRequestFullscreen(_ p: ONEPlayerView) {
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        requestOrientation(.landscapeRight)
+    }
+
+    private func requestOrientation(_ mask: UIInterfaceOrientationMask) {
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+            if let scene = view.window?.windowScene
+                ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+            }
+        } else if mask == .landscapeRight {
+            UIDevice.current.setValue(UIInterfaceOrientation.landscapeRight.rawValue, forKey: "orientation")
+            UIViewController.attemptRotationToDeviceOrientation()
+        } else {
+            UIDevice.current.setValue(UIInterfaceOrientation.portrait.rawValue, forKey: "orientation")
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
+
+    private func exitFullscreen() {
+        requestOrientation(.portrait)
         dismiss(animated: true)
     }
 
+    func playerRequestFullscreen(_ p: ONEPlayerView) {
+        exitFullscreen()
+    }
+
     func playerRequestExitFullscreen(_ p: ONEPlayerView) {
-        dismiss(animated: true)
+        exitFullscreen()
     }
 
     func playerRequestSubtitle(_ p: ONEPlayerView) {

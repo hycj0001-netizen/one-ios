@@ -148,8 +148,18 @@ struct ONEItem {
             parts.append(author.hasPrefix("by") ? author : "by " + author)
         }
         if date.count >= 10 { parts.append(String(date.prefix(10))) }
-        if like > 0 { parts.append("♥ \(like)") }
+        if like > 0 {
+            parts.append("♥ " + (like >= 1000 ? "\(like / 1000)k" : "\(like)"))
+        }
         return parts.joined(separator: "  ")
+    }
+
+    /// 简介（description 优先，没有则 subtitle），压缩空白。
+    var desc: String {
+        var s = raw["description"] as? String ?? ""
+        if s.isEmpty { s = raw["subtitle"] as? String ?? "" }
+        s = s.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

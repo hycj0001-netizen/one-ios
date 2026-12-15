@@ -1,9 +1,136 @@
 import UIKit
 
+private enum ListRow {
+    case date(String)
+    case item(ONEItem)
+}
+
+// MARK: - 首页大图卡片（对齐安卓 HomeAdapter）
+
+final class HomeCardCell: UITableViewCell {
+    private let thumb = UIImageView()
+    private let titleLabel = UILabel()
+    private let descLabel = UILabel()
+    private let metaLabel = UILabel()
+    private let stack = UIStackView()
+    private var thumbPath = ""
+    private var ratio: CGFloat = 0.75
+    private var ratioConstraint: NSLayoutConstraint?
+    var onHeightChange: (() -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .black
+        contentView.backgroundColor = .black
+        selectionStyle = .none
+
+        thumb.contentMode = .scaleAspectFit
+        thumb.clipsToBounds = true
+        thumb.backgroundColor = UIColor(red: 0.10, green: 0.12, blue: 0.15, alpha: 1)
+
+        titleLabel.textColor = .white
+        titleLabel.font = .boldSystemFont(ofSize: 18)
+        titleLabel.numberOfLines = 3
+
+        descLabel.textColor = UIColor(red: 0.60, green: 0.64, blue: 0.68, alpha: 1)
+        descLabel.font = .systemFont(ofSize: 14)
+        descLabel.numberOfLines = 2
+
+        metaLabel.textColor = UIColor(red: 0.40, green: 0.44, blue: 0.49, alpha: 1)
+        metaLabel.font = .systemFont(ofSize: 12)
+
+        stack.axis = .vertical
+        stack.spacing = 6
+        stack.alignment = .fill
+        stack.addArrangedSubview(thumb)
+        stack.addArrangedSubview(titleLabel)
+        stack.addArrangedSubview(descLabel)
+        stack.addArrangedSubview(metaLabel)
+        stack.setCustomSpacing(10, after: thumb)
+        contentView.addSubview(stack)
+
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -18)
+        ])
+
+        ratioConstraint = thumb.heightAnchor.constraint(equalTo: thumb.widthAnchor, multiplier: ratio)
+        ratioConstraint?.isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func fill(_ item: ONEItem) {
+        titleLabel.text = item.title
+        let d = item.desc
+        descLabel.text = d
+        descLabel.isHidden = (d.isEmpty || d == item.title)
+        metaLabel.text = item.meta
+        thumb.image = nil
+        thumbPath = item.thumb
+        setRatio(0.75, notify: false)
+        if item.thumb.isEmpty { return }
+        let path = item.thumb
+        ONEImageLoader.shared.load(path) { [weak self] img in
+            guard let self = self, self.thumbPath == path, let img = img else { return }
+            self.thumb.image = img
+            if img.size.width > 0 {
+                let r = max(0.4, min(1.8, img.size.height / img.size.width))
+                self.setRatio(r, notify: true)
+            }
+        }
+    }
+
+    private func setRatio(_ r: CGFloat, notify: Bool) {
+        if abs(r - ratio) < 0.01 { return }
+        ratio = r
+        ratioConstraint?.isActive = false
+        ratioConstraint = thumb.heightAnchor.constraint(equalTo: thumb.widthAnchor, multiplier: r)
+        ratioConstraint?.isActive = true
+        if notify { onHeightChange?() }
+    }
+}
+
+// MARK: - 日期分组头（首页）
+
+final class DateHeaderCell: UITableViewCell {
+    private let label = UILabel()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .black
+        contentView.backgroundColor = .black
+        selectionStyle = .none
+
+        label.textColor = UIColor(red: 0.47, green: 0.50, blue: 0.55, alpha: 1)
+        label.font = .systemFont(ofSize: 14, weight: .medium)
+        contentView.addSubview(label)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
+            label.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
+            label.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16),
+            label.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func fill(_ s: String) { label.text = s }
+}
+
+// MARK: - 左图右文（发现 / 点播 / 收藏，对齐安卓 FindAdapter）
+
 final class ItemCell: UITableViewCell {
     private let thumb = UIImageView()
     private let titleLabel = UILabel()
+    private let descLabel = UILabel()
     private let metaLabel = UILabel()
+    private let col = UIStackView()
+    private let row = UIStackView()
     private var thumbPath = ""
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -12,40 +139,45 @@ final class ItemCell: UITableViewCell {
         contentView.backgroundColor = .black
         selectionStyle = .none
 
-        thumb.contentMode = .scaleAspectFill
+        thumb.contentMode = .scaleAspectFit
         thumb.clipsToBounds = true
-        thumb.layer.cornerRadius = 12
-        thumb.backgroundColor = UIColor(white: 0.12, alpha: 1)
-        contentView.addSubview(thumb)
+        thumb.layer.cornerRadius = 8
+        thumb.backgroundColor = UIColor(red: 0.10, green: 0.12, blue: 0.15, alpha: 1)
 
         titleLabel.textColor = .white
-        titleLabel.font = .systemFont(ofSize: 18, weight: .medium)
+        titleLabel.font = .systemFont(ofSize: 16, weight: .medium)
         titleLabel.numberOfLines = 3
-        titleLabel.lineBreakMode = .byTruncatingTail
-        contentView.addSubview(titleLabel)
 
-        metaLabel.textColor = UIColor(white: 0.55, alpha: 1)
-        metaLabel.font = .systemFont(ofSize: 13)
-        contentView.addSubview(metaLabel)
+        descLabel.textColor = UIColor(red: 0.60, green: 0.64, blue: 0.68, alpha: 1)
+        descLabel.font = .systemFont(ofSize: 13)
+        descLabel.numberOfLines = 1
 
+        metaLabel.textColor = UIColor(red: 0.40, green: 0.44, blue: 0.49, alpha: 1)
+        metaLabel.font = .systemFont(ofSize: 12)
+
+        col.axis = .vertical
+        col.spacing = 4
+        col.alignment = .fill
+        col.addArrangedSubview(titleLabel)
+        col.addArrangedSubview(descLabel)
+        col.addArrangedSubview(metaLabel)
+
+        row.axis = .horizontal
+        row.alignment = .top
+        row.spacing = 10
+        row.addArrangedSubview(thumb)
+        row.addArrangedSubview(col)
+        contentView.addSubview(row)
+
+        row.translatesAutoresizingMaskIntoConstraints = false
         thumb.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        metaLabel.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            thumb.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
-            thumb.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
-            thumb.widthAnchor.constraint(equalToConstant: 104),
-            thumb.heightAnchor.constraint(equalToConstant: 104),
-            thumb.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -10),
-
-            titleLabel.leadingAnchor.constraint(equalTo: thumb.trailingAnchor, constant: 12),
-            titleLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
-            titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
-
-            metaLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            metaLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
-            metaLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
-            metaLabel.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -8)
+            row.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+            row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
+            row.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+            row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10),
+            thumb.widthAnchor.constraint(equalToConstant: 112),
+            thumb.heightAnchor.constraint(equalToConstant: 148)
         ])
     }
 
@@ -53,9 +185,12 @@ final class ItemCell: UITableViewCell {
 
     func fill(_ item: ONEItem) {
         titleLabel.text = item.title
+        let d = item.desc
+        descLabel.text = d
+        descLabel.isHidden = (d.isEmpty || d == item.title)
         metaLabel.text = item.meta
-        thumbPath = item.thumb
         thumb.image = nil
+        thumbPath = item.thumb
         if item.thumb.isEmpty { return }
         let path = item.thumb
         ONEImageLoader.shared.load(path) { [weak self] img in
@@ -69,12 +204,13 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
     private let table = UITableView()
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
-    private var items: [ONEItem] = []
+    private var rows: [ListRow] = []
     private var page = 0
     private var loading = false
     private var noMore = false
     private var cat: ONECat
     private var started = false
+    private var lastShownDate = ""
 
     init(cat: ONECat) {
         self.cat = cat
@@ -84,15 +220,24 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
 
     required init?(coder: NSCoder) { fatalError() }
 
+    private var isHome: Bool {
+        if case .day = cat.kind { return true }
+        return false
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
         table.backgroundColor = .black
         table.dataSource = self
         table.delegate = self
+        table.register(HomeCardCell.self, forCellReuseIdentifier: "home")
+        table.register(DateHeaderCell.self, forCellReuseIdentifier: "date")
         table.register(ItemCell.self, forCellReuseIdentifier: "cell")
-        table.rowHeight = 134
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 260
         table.separatorStyle = .none
+        table.contentInset = UIEdgeInsets(top: 4, left: 0, bottom: 20, right: 0)
         view.addSubview(table)
         table.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -136,7 +281,7 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
     }
 
     @objc private func onForeground() {
-        if items.isEmpty && !loading {
+        if rows.isEmpty && !loading {
             noMore = false
             loadNext()
         }
@@ -147,7 +292,7 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         if !started {
             started = true
             loadNext()
-        } else if items.isEmpty && !loading {
+        } else if rows.isEmpty && !loading {
             noMore = false
             loadNext()
         }
@@ -156,7 +301,8 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
     func setCat(_ c: ONECat) {
         cat = c
         title = c.name
-        items.removeAll()
+        rows.removeAll()
+        lastShownDate = ""
         page = 0
         noMore = false
         loading = false
@@ -171,12 +317,27 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         statusLabel.text = text
     }
 
+    private func appendItems(_ got: [ONEItem]) {
+        if isHome {
+            for it in got {
+                let d = String(it.date.prefix(10))
+                if !d.isEmpty && d != lastShownDate {
+                    rows.append(.date(d))
+                    lastShownDate = d
+                }
+                rows.append(.item(it))
+            }
+        } else {
+            rows.append(contentsOf: got.map { .item($0) })
+        }
+    }
+
     func loadNext(force: Bool = false) {
         if loading || noMore { return }
         loading = true
         let p = page + 1
         let theCat = cat
-        if items.isEmpty {
+        if rows.isEmpty {
             showStatus(nil)
             spinner.startAnimating()
         }
@@ -194,13 +355,13 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
                 self.table.refreshControl?.endRefreshing()
                 if !got.isEmpty {
                     self.page = p
-                    self.items.append(contentsOf: got)
+                    self.appendItems(got)
                     self.showStatus(nil)
                     self.table.reloadData()
                     return
                 }
                 self.noMore = true
-                if self.items.isEmpty {
+                if self.rows.isEmpty {
                     if !err.isEmpty {
                         self.showStatus("加载失败\n" + err + "\n\n点这里重试")
                     } else {
@@ -215,7 +376,8 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         if loading { return }
         page = 0
         noMore = false
-        items.removeAll()
+        rows.removeAll()
+        lastShownDate = ""
         table.reloadData()
         loadNext(force: true)
     }
@@ -227,25 +389,44 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         }
         page = 0
         noMore = false
-        items.removeAll()
+        rows.removeAll()
+        lastShownDate = ""
         table.reloadData()
         loadNext(force: true)
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return items.count
+        return rows.count
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "cell") as! ItemCell
-        cell.fill(items[indexPath.row])
-        return cell
+        switch rows[indexPath.row] {
+        case .date(let d):
+            let cell = tableView.dequeueReusableCell(withIdentifier: "date", for: indexPath) as! DateHeaderCell
+            cell.fill(d)
+            return cell
+        case .item(let it):
+            if isHome {
+                let cell = tableView.dequeueReusableCell(withIdentifier: "home", for: indexPath) as! HomeCardCell
+                cell.onHeightChange = { [weak self] in
+                    guard let self = self else { return }
+                    self.table.beginUpdates()
+                    self.table.endUpdates()
+                }
+                cell.fill(it)
+                return cell
+            }
+            let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath) as! ItemCell
+            cell.fill(it)
+            return cell
+        }
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        let it = items[indexPath.row]
-        openItem(it)
+        if case .item(let it) = rows[indexPath.row] {
+            openItem(it)
+        }
     }
 
     private func openItem(_ it: ONEItem) {

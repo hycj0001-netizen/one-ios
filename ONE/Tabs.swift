@@ -34,6 +34,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 
 final class MainTabController: UITabBarController {
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        return .portrait
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black

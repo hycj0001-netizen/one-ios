@@ -239,13 +239,13 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
                               width: 60, height: bs)
 
         let by = h - 40
-        smallPlay.frame = CGRect(x: pad, y: by, width: 36, height: 30)
-        timeLabel.frame = CGRect(x: smallPlay.frame.maxX + 4, y: by, width: 44, height: 30)
-        fullBtn.frame = CGRect(x: w - pad - 64, y: by, width: 64, height: 30)
-        totalLabel.frame = CGRect(x: fullBtn.frame.minX - 48, y: by, width: 44, height: 30)
-        slider.frame = CGRect(x: timeLabel.frame.maxX + 4, y: by + 4,
+        smallPlay.frame = CGRect(x: pad, y: by, width: 38, height: 30)
+        timeLabel.frame = CGRect(x: smallPlay.frame.maxX + 4, y: by, width: 52, height: 30)
+        fullBtn.frame = CGRect(x: w - pad - 70, y: by, width: 70, height: 30)
+        totalLabel.frame = CGRect(x: fullBtn.frame.minX - 52, y: by, width: 52, height: 30)
+        slider.frame = CGRect(x: timeLabel.frame.maxX + 4, y: by + 1,
                               width: max(20, totalLabel.frame.minX - timeLabel.frame.maxX - 8),
-                              height: 22)
+                              height: 30)
 
         let ty = h - 72
         var tx = pad
@@ -468,6 +468,7 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
         case .began:
             seekBaseTime = CMTimeGetSeconds(player.currentTime())
             brightnessBase = UIScreen.main.brightness
+            panSeekTarget = nil
         case .changed:
             let t = g.translation(in: self)
             if abs(t.x) > abs(t.y) {
@@ -477,6 +478,7 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
                 showHint("进度 \(fmtTime(Int(target * 1000))) / \(fmtTime(Int((dur.isFinite ? dur : 0) * 1000)))")
                 slider.value = Float(target)
                 timeLabel.text = fmtTime(Int(target * 1000))
+                panSeekTarget = target
             } else if loc.x < bounds.width / 2 {
                 let d = -t.y / bounds.height
                 let v = max(0.05, min(1, brightnessBase + d))
@@ -487,18 +489,32 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
                 setVolumeDelta(d)
             }
             g.setTranslation(.zero, in: self)
-        case .ended, .cancelled:
-            if abs(g.translation(in: self).x) > 0 {
-                // 横向拖动后提交 seek
+        case .ended:
+            if let target = panSeekTarget {
+                player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                timeLabel.text = fmtTime(Int(target * 1000))
+                panSeekTarget = nil
             }
+            showControls()
+        case .cancelled, .failed:
+            panSeekTarget = nil
             showControls()
         default: break
         }
     }
 
     private var panStartTime: Double = 0
+    private var panSeekTarget: Double?
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        return true
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // 控制条上的触摸（拖动进度、点按钮）不触发画面手势
+        if controlsVisible, let v = touch.view, v.isDescendant(of: controls), v !== controls {
+            return false
+        }
         return true
     }
 
@@ -622,6 +638,10 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
     func pause() {
         player.pause()
         updatePlayButton()
+    }
+
+    func setFullscreenUI(_ on: Bool) {
+        fullBtn.setTitle(on ? "退出" : "全屏", for: .normal)
     }
 
     func isPlaying() -> Bool { player.rate != 0 }
