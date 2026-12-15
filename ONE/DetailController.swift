@@ -178,7 +178,7 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
         fs.startMs = p.currentMs()
         fs.subtitle = p.subtitleTrack
         fs.subtitleOffset = p.subtitleOffset
-        fs.title = p.currentURL
+        fs.videoTitle = p.titleText
         p.pause()
         fs.modalPresentationStyle = .fullScreen
         present(fs, animated: true)
@@ -200,7 +200,7 @@ final class FullscreenController: UIViewController, ONEPlayerDelegate {
     var startMs = 0
     var subtitle: ONESubtitles?
     var subtitleOffset = 0
-    var title = ""
+    var videoTitle = ""
     private let playerView = ONEPlayerView()
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -219,7 +219,7 @@ final class FullscreenController: UIViewController, ONEPlayerDelegate {
             playerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             playerView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        playerView.load(url: url, title: title)
+        playerView.load(url: url, title: videoTitle)
         playerView.seek(to: startMs)
         if let s = subtitle { playerView.setSubtitle(s) }
         playerView.setSubtitleOffset(subtitleOffset)
