@@ -60,12 +60,12 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
         head.spacing = 8
         titleLabel.numberOfLines = 0
         titleLabel.textColor = .white
-        titleLabel.font = .boldSystemFont(ofSize: 15)
+        titleLabel.font = .boldSystemFont(ofSize: 19)
         titleLabel.text = item.title
         head.addArrangedSubview(titleLabel)
         favBtn.setTitle("♡ 收藏", for: .normal)
         favBtn.setTitleColor(.white, for: .normal)
-        favBtn.titleLabel?.font = .systemFont(ofSize: 12)
+        favBtn.titleLabel?.font = .systemFont(ofSize: 15)
         favBtn.contentHorizontalAlignment = .center
         favBtn.addTarget(self, action: #selector(toggleFav), for: .touchUpInside)
         favBtn.setContentHuggingPriority(.required, for: .horizontal)
@@ -74,14 +74,14 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
 
         // 状态
         statusLabel.textColor = UIColor(white: 0.55, alpha: 1)
-        statusLabel.font = .systemFont(ofSize: 12)
+        statusLabel.font = .systemFont(ofSize: 14)
         statusLabel.numberOfLines = 0
         statusLabel.text = "加载中…"
         stack.addArrangedSubview(statusLabel)
 
         // 简介
         descLabel.textColor = UIColor(white: 0.8, alpha: 1)
-        descLabel.font = .systemFont(ofSize: 12)
+        descLabel.font = .systemFont(ofSize: 15)
         descLabel.numberOfLines = 0
         stack.addArrangedSubview(descLabel)
 

@@ -164,6 +164,7 @@ final class ONEApi {
     private(set) var userKey: String = ""
     private var lastTs: Int64 = 0
     private var booted = false
+    private(set) var lastError: String = ""
     private var rawPools: [String: [String]] = [:]
     private var imgHosts: [String] = []
     private var videoHosts: [String] = []
@@ -172,6 +173,10 @@ final class ONEApi {
     private let lock = NSRecursiveLock()
     private let session: URLSession
 
+    var isBooted: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return booted && !token.isEmpty
+    }
     var imagePool: [String] { lock.lock(); defer { lock.unlock() }; return imgHosts }
     var videoPool: [String] { lock.lock(); defer { lock.unlock() }; return videoHosts }
     var hlsPool: [String] { lock.lock(); defer { lock.unlock() }; return hlsHosts }
@@ -228,6 +233,7 @@ final class ONEApi {
         if !host.isEmpty { order.append(host) }
         for h in ONEConst.hosts where h != host { order.append(h) }
 
+        var last = ""
         for h in order {
             var req = URLRequest(url: URL(string: h + path)!)
             req.httpMethod = "POST"
@@ -249,41 +255,78 @@ final class ONEApi {
             let sem = DispatchSemaphore(value: 0)
             var resp: [String: Any] = [:]
             var ok = false
-            let task = session.dataTask(with: req) { data, _, _ in
+            var fail = ""
+            let task = session.dataTask(with: req) { data, response, error in
                 defer { sem.signal() }
-                guard let data = data, let txt = String(data: data, encoding: .utf8) else { return }
+                if let error = error {
+                    fail = error.localizedDescription
+                    return
+                }
+                if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                    fail = "HTTP \(http.statusCode)"
+                    return
+                }
+                guard let data = data, let txt = String(data: data, encoding: .utf8) else {
+                    fail = "空响应"
+                    return
+                }
                 let js = self.decBody(txt)
                 let code = js["code"] as? Int ?? -1
                 if code == 200 || code == 0 {
                     self.host = h
                     resp = js
                     ok = true
+                } else {
+                    let msg = js["message"] as? String ?? ""
+                    fail = "code=\(code) \(msg)"
                 }
             }
             task.resume()
-            _ = sem.wait(timeout: .now() + 30)
-            if ok { return resp }
+            if sem.wait(timeout: .now() + 12) == .timedOut {
+                task.cancel()
+                last = "\(h) 超时"
+                continue
+            }
+            if ok {
+                lastError = ""
+                return resp
+            }
+            last = "\(h) " + (fail.isEmpty ? "无返回" : fail)
         }
-        return ["code": 0, "message": "无可用中心"]
+        lastError = last.isEmpty ? "网络请求失败" : last
+        return ["code": -1, "message": lastError]
     }
 
     // MARK: 启动
 
-    func bootstrap() {
+    func bootstrap(force: Bool = false) {
         lock.lock()
-        if booted { lock.unlock(); return }
-        let saved = ONESession.load()
-        if !saved.token.isEmpty { token = saved.token }
-        lock.unlock()
+        defer { lock.unlock() }
+        if booted && !force { return }
 
-        let js = call("/v2.5/bootstrap")
-        let data = js["data"] as? [String: Any] ?? [:]
+        token = ""
+        userKey = ""
+        var data: [String: Any] = [:]
+        for _ in 0..<2 {
+            let js = call("/v2.5/bootstrap")
+            if let d = js["data"] as? [String: Any], !d.isEmpty {
+                data = d
+                break
+            }
+        }
+        if data.isEmpty {
+            lastError = "初始化失败：" + (lastError.isEmpty ? "服务器无响应" : lastError)
+            return
+        }
         if let user = data["user"] as? [String: Any] {
-            if let t = user["token"] as? String, saved.token.isEmpty { token = t }
+            if let t = user["token"] as? String, !t.isEmpty { token = t }
             if let uk = user["user_key"] as? String { userKey = uk }
         }
+        if token.isEmpty {
+            lastError = "初始化失败：服务器未返回 token"
+            return
+        }
         if let dom = data["domain"] as? [String: Any] {
-            lock.lock()
             rawPools.removeAll()
             for (k, v) in dom {
                 if let arr = v as? [Any] {
@@ -304,11 +347,9 @@ final class ONEApi {
             for k in ["audio", "audl"] {
                 addHosts(&audioHosts, rawPools[k] ?? [])
             }
-            lock.unlock()
         }
-        lock.lock()
         booted = true
-        lock.unlock()
+        lastError = ""
     }
 
     private func addHosts(_ out: inout [String], _ add: [String]) {
@@ -392,6 +433,10 @@ final class ONEApi {
     let lookahead = 2
 
     func pageItems(cat: ONECat, page: Int) -> [ONEItem] {
+        if !booted || token.isEmpty {
+            if lastError.isEmpty { lastError = "初始化尚未完成" }
+            return []
+        }
         var out: [ONEItem] = []
         var seen = Set<String>()
 

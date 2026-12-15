@@ -15,17 +15,17 @@ final class ItemCell: UITableViewCell {
         thumb.contentMode = .scaleAspectFill
         thumb.clipsToBounds = true
         thumb.layer.cornerRadius = 12
-        thumb.backgroundColor = UIColor(white: 0.1, alpha: 1)
+        thumb.backgroundColor = UIColor(white: 0.12, alpha: 1)
         contentView.addSubview(thumb)
 
         titleLabel.textColor = .white
-        titleLabel.font = .systemFont(ofSize: 14)
+        titleLabel.font = .systemFont(ofSize: 18, weight: .medium)
         titleLabel.numberOfLines = 3
         titleLabel.lineBreakMode = .byTruncatingTail
         contentView.addSubview(titleLabel)
 
-        metaLabel.textColor = UIColor(white: 0.45, alpha: 1)
-        metaLabel.font = .systemFont(ofSize: 10)
+        metaLabel.textColor = UIColor(white: 0.55, alpha: 1)
+        metaLabel.font = .systemFont(ofSize: 13)
         contentView.addSubview(metaLabel)
 
         thumb.translatesAutoresizingMaskIntoConstraints = false
@@ -34,16 +34,16 @@ final class ItemCell: UITableViewCell {
         NSLayoutConstraint.activate([
             thumb.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
             thumb.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
-            thumb.widthAnchor.constraint(equalToConstant: 100),
-            thumb.heightAnchor.constraint(equalToConstant: 100),
+            thumb.widthAnchor.constraint(equalToConstant: 104),
+            thumb.heightAnchor.constraint(equalToConstant: 104),
             thumb.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -10),
 
-            titleLabel.leadingAnchor.constraint(equalTo: thumb.trailingAnchor, constant: 10),
+            titleLabel.leadingAnchor.constraint(equalTo: thumb.trailingAnchor, constant: 12),
             titleLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
             titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
 
             metaLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            metaLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
+            metaLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
             metaLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
             metaLabel.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -8)
         ])
@@ -67,6 +67,8 @@ final class ItemCell: UITableViewCell {
 
 final class ListController: UIViewController, UITableViewDataSource, UITableViewDelegate, UIScrollViewDelegate {
     private let table = UITableView()
+    private let statusLabel = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .medium)
     private var items: [ONEItem] = []
     private var page = 0
     private var loading = false
@@ -89,7 +91,7 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         table.dataSource = self
         table.delegate = self
         table.register(ItemCell.self, forCellReuseIdentifier: "cell")
-        table.rowHeight = 120
+        table.rowHeight = 134
         table.separatorStyle = .none
         view.addSubview(table)
         table.translatesAutoresizingMaskIntoConstraints = false
@@ -99,12 +101,54 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
             table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             table.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+
+        let rc = UIRefreshControl()
+        rc.tintColor = .lightGray
+        rc.addTarget(self, action: #selector(onRefresh), for: .valueChanged)
+        table.refreshControl = rc
+
+        statusLabel.textColor = UIColor(white: 0.68, alpha: 1)
+        statusLabel.font = .systemFont(ofSize: 16)
+        statusLabel.numberOfLines = 0
+        statusLabel.textAlignment = .center
+        statusLabel.isUserInteractionEnabled = true
+        statusLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(onTapStatus)))
+        view.addSubview(statusLabel)
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24)
+        ])
+
+        spinner.color = .lightGray
+        spinner.hidesWhenStopped = true
+        view.addSubview(spinner)
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40)
+        ])
+        showStatus("正在加载…")
+        NotificationCenter.default.addObserver(self,
+            selector: #selector(onForeground),
+            name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    @objc private func onForeground() {
+        if items.isEmpty && !loading {
+            noMore = false
+            loadNext()
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if !started {
             started = true
+            loadNext()
+        } else if items.isEmpty && !loading {
+            noMore = false
             loadNext()
         }
     }
@@ -118,29 +162,74 @@ final class ListController: UIViewController, UITableViewDataSource, UITableView
         loading = false
         started = true
         table.reloadData()
+        showStatus("正在加载…")
         loadNext()
     }
 
-    func loadNext() {
+    private func showStatus(_ text: String?) {
+        statusLabel.isHidden = (text == nil)
+        statusLabel.text = text
+    }
+
+    func loadNext(force: Bool = false) {
         if loading || noMore { return }
         loading = true
         let p = page + 1
         let theCat = cat
+        if items.isEmpty {
+            showStatus(nil)
+            spinner.startAnimating()
+        }
         DispatchQueue.global(qos: .userInitiated).async {
-            ONEApi.shared.bootstrap()
-            let got = ONEApi.shared.pageItems(cat: theCat, page: p)
+            ONEApi.shared.bootstrap(force: force)
+            var got: [ONEItem] = []
+            if ONEApi.shared.lastError.isEmpty {
+                got = ONEApi.shared.pageItems(cat: theCat, page: p)
+            }
+            let err = ONEApi.shared.lastError
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.cat.id == theCat.id else { return }
                 self.loading = false
-                if got.isEmpty {
-                    self.noMore = true
-                } else {
+                self.spinner.stopAnimating()
+                self.table.refreshControl?.endRefreshing()
+                if !got.isEmpty {
                     self.page = p
                     self.items.append(contentsOf: got)
+                    self.showStatus(nil)
                     self.table.reloadData()
+                    return
+                }
+                self.noMore = true
+                if self.items.isEmpty {
+                    if !err.isEmpty {
+                        self.showStatus("加载失败\n" + err + "\n\n点这里重试")
+                    } else {
+                        self.showStatus("没有内容\n\n点这里重试，或下拉刷新")
+                    }
                 }
             }
         }
+    }
+
+    @objc private func onTapStatus() {
+        if loading { return }
+        page = 0
+        noMore = false
+        items.removeAll()
+        table.reloadData()
+        loadNext(force: true)
+    }
+
+    @objc private func onRefresh() {
+        if loading {
+            table.refreshControl?.endRefreshing()
+            return
+        }
+        page = 0
+        noMore = false
+        items.removeAll()
+        table.reloadData()
+        loadNext(force: true)
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {

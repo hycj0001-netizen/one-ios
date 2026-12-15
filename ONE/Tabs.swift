@@ -6,6 +6,21 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        UINavigationBar.appearance().barStyle = .black
+        UINavigationBar.appearance().tintColor = .white
+        UINavigationBar.appearance().titleTextAttributes = [
+            .foregroundColor: UIColor.white,
+            .font: UIFont.boldSystemFont(ofSize: 20)
+        ]
+        UITabBarItem.appearance().setTitleTextAttributes(
+            [.font: UIFont.systemFont(ofSize: 13, weight: .medium)], for: .normal)
+        UITabBarItem.appearance().setTitleTextAttributes(
+            [.font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
+        UISegmentedControl.appearance().setTitleTextAttributes(
+            [.font: UIFont.systemFont(ofSize: 15)], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes(
+            [.font: UIFont.systemFont(ofSize: 15)], for: .selected)
+
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.backgroundColor = .black
         w.rootViewController = MainTabController()
@@ -44,6 +59,12 @@ final class MainTabController: UITabBarController {
         let me = MeController()
         me.title = "我的"
         me.tabBarItem.title = "我的"
+
+        home.tabBarItem.image = UIImage(systemName: "house")
+        find.tabBarItem.image = UIImage(systemName: "magnifyingglass")
+        vod.tabBarItem.image = UIImage(systemName: "play.rectangle")
+        fav.tabBarItem.image = UIImage(systemName: "heart")
+        me.tabBarItem.image = UIImage(systemName: "person")
 
         viewControllers = [home, find, vod, fav, me].map { UINavigationController(rootViewController: $0) }
         UINavigationBar.appearance().barStyle = .black
@@ -203,7 +224,7 @@ final class FavController: UIViewController, UITableViewDataSource, UITableViewD
         table.dataSource = self
         table.delegate = self
         table.register(ItemCell.self, forCellReuseIdentifier: "cell")
-        table.rowHeight = 128
+        table.rowHeight = 134
         view.addSubview(table)
         table.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -256,7 +277,7 @@ final class MeController: UIViewController {
         view.backgroundColor = .black
         label.textColor = .white
         label.numberOfLines = 0
-        label.font = .systemFont(ofSize: 14)
+        label.font = .systemFont(ofSize: 16)
         label.textAlignment = .left
         view.addSubview(label)
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -283,6 +304,10 @@ final class MeController: UIViewController {
         lines.append("")
         lines.append("协议版本：app-version \(ONEConst.appVersion)")
         lines.append("接口中心：" + (ONEApi.shared.host.isEmpty ? "未连接" : ONEApi.shared.host))
+        lines.append("初始化：" + (ONEApi.shared.isBooted ? "已就绪" : "未完成"))
+        if !ONEApi.shared.lastError.isEmpty {
+            lines.append("最后错误：" + ONEApi.shared.lastError)
+        }
         lines.append("")
         lines.append("首页 / 发现 / 点播 / 收藏")
         lines.append("详情页点视频可播放完整直链；播放器里可切字幕、倍速、显示模式、全屏。")

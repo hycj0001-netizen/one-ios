@@ -59,7 +59,7 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
     // 字幕
     var subtitleTrack: ONESubtitles?
     var subtitleOffset: Int = 0
-    private var subtitleSize: CGFloat = 18
+    private var subtitleSize: CGFloat = 20
     private var subtitleAnchor = 0            // 0 底部 1 居中 2 顶部
     private var subtitleOutline = true
     private var subtitleBackground = true
@@ -102,12 +102,12 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
         addSubview(controls)
 
         titleLabel.textColor = .white
-        titleLabel.font = .systemFont(ofSize: 13)
+        titleLabel.font = .systemFont(ofSize: 15)
         titleLabel.lineBreakMode = .byTruncatingTail
         controls.addSubview(titleLabel)
 
         infoLabel.textColor = UIColor(white: 0.75, alpha: 1)
-        infoLabel.font = .systemFont(ofSize: 11)
+        infoLabel.font = .systemFont(ofSize: 12)
         infoLabel.textAlignment = .right
         controls.addSubview(infoLabel)
 
@@ -117,24 +117,24 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
         controls.addSubview(playBtn)
         playBtn.addTarget(self, action: #selector(togglePlay), for: .touchUpInside)
 
-        configureButton(backBtn, "↺10", size: 14)
+        configureButton(backBtn, "↺10", size: 16)
         controls.addSubview(backBtn)
         backBtn.addTarget(self, action: #selector(back10), for: .touchUpInside)
 
-        configureButton(fwdBtn, "↻10", size: 14)
+        configureButton(fwdBtn, "↻10", size: 16)
         controls.addSubview(fwdBtn)
         fwdBtn.addTarget(self, action: #selector(fwd10), for: .touchUpInside)
 
-        configureButton(smallPlay, "❚❚", size: 14)
+        configureButton(smallPlay, "❚❚", size: 16)
         controls.addSubview(smallPlay)
         smallPlay.addTarget(self, action: #selector(togglePlay), for: .touchUpInside)
 
         timeLabel.textColor = .white
-        timeLabel.font = .systemFont(ofSize: 11)
+        timeLabel.font = .systemFont(ofSize: 12)
         controls.addSubview(timeLabel)
 
         totalLabel.textColor = .white
-        totalLabel.font = .systemFont(ofSize: 11)
+        totalLabel.font = .systemFont(ofSize: 12)
         controls.addSubview(totalLabel)
 
         slider.minimumTrackTintColor = UIColor(red: 0.18, green: 0.49, blue: 1.0, alpha: 1)
@@ -143,32 +143,32 @@ final class ONEPlayerView: UIView, UIGestureRecognizerDelegate {
         slider.addTarget(self, action: #selector(sliderEnd), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         controls.addSubview(slider)
 
-        configureButton(fullBtn, "全屏", size: 12)
+        configureButton(fullBtn, "全屏", size: 14)
         controls.addSubview(fullBtn)
         fullBtn.addTarget(self, action: #selector(tapFull), for: .touchUpInside)
 
-        configureButton(speedBtn, "倍速 1×", size: 11)
+        configureButton(speedBtn, "倍速 1×", size: 12)
         controls.addSubview(speedBtn)
         speedBtn.addTarget(self, action: #selector(tapSpeed), for: .touchUpInside)
 
-        configureButton(modeBtn, "适应", size: 11)
+        configureButton(modeBtn, "适应", size: 12)
         controls.addSubview(modeBtn)
         modeBtn.addTarget(self, action: #selector(tapMode), for: .touchUpInside)
 
-        configureButton(loopBtn, "循环 关", size: 11)
+        configureButton(loopBtn, "循环 关", size: 12)
         controls.addSubview(loopBtn)
         loopBtn.addTarget(self, action: #selector(tapLoop), for: .touchUpInside)
 
-        configureButton(lockBtn, "锁定", size: 11)
+        configureButton(lockBtn, "锁定", size: 12)
         controls.addSubview(lockBtn)
         lockBtn.addTarget(self, action: #selector(tapLock), for: .touchUpInside)
 
-        configureButton(subBtn, "字幕", size: 11)
+        configureButton(subBtn, "字幕", size: 12)
         controls.addSubview(subBtn)
         subBtn.addTarget(self, action: #selector(tapSub), for: .touchUpInside)
 
         hintLabel.textColor = .white
-        hintLabel.font = .systemFont(ofSize: 14)
+        hintLabel.font = .systemFont(ofSize: 16)
         hintLabel.textAlignment = .center
         hintLabel.backgroundColor = UIColor(white: 0, alpha: 0.7)
         hintLabel.isHidden = true
