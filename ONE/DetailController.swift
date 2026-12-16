@@ -150,7 +150,7 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
         statusLabel.text = "加载中…"
         DispatchQueue.global(qos: .userInitiated).async {
             ONEApi.shared.bootstrap()
-            let d = ONEApi.shared.detail(self.item.id)
+            let d = ONEApi.shared.detailVideo(self.item.id)
             let err = ONEApi.shared.lastError
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
@@ -233,8 +233,10 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
                 if !len.isEmpty { t += " · " + len }
                 if !size.isEmpty { t += " · " + size }
                 statusLabel.text = t
+            } else if !str("video_file").isEmpty {
+                statusLabel.text = "直链播放源"
             } else {
-                statusLabel.text = "播放源已就绪"
+                statusLabel.text = "试看片段（完整源本次未下发）"
             }
             playerView.load(url: vid, title: item.title)
         }
@@ -243,10 +245,10 @@ final class DetailController: UIViewController, ONEPlayerDelegate {
     private func firstVideoURL() -> String {
         let s = str
         if !s("video_download").isEmpty { return build(s("video_download"), kind: "video") }
-        if !s("video_hls").isEmpty { return build(s("video_hls"), kind: "hls") }
-        if !s("video_hls_h265").isEmpty { return build(s("video_hls_h265"), kind: "hls") }
         let vf = s("video_file")
         if !vf.isEmpty && vf != s("video_download") { return build(vf, kind: "video") }
+        // 明文试看 MP4；HLS 清单是整文件 AES-ECB 密文，AVPlayer 直接拉会解析失败
+        if !s("preview_video").isEmpty { return build(s("preview_video"), kind: "video") }
         if !s("audio_hls").isEmpty { return build(s("audio_hls"), kind: "audio") }
         if !s("audio_file").isEmpty { return build(s("audio_file"), kind: "audio") }
         return ""

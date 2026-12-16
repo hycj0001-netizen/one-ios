@@ -91,7 +91,7 @@ struct ONEConst {
     static let cbcIV = "8597506002939249"
     static let imgKey = "saIZXc4yMvq0Iz56"
     static let imgIV = "kbJYtBJUECT0oyjo"
-    static let appVersion = "2.0.1"
+    static let appVersion = "1.6.0"
     static let hosts = [
         "https://api.j7y675.com", "https://api.632d809.com", "https://api.3459381.com",
         "https://api.61c76a0.com", "https://api.em1oifd0.com", "https://api.5ce3771.com",
@@ -203,6 +203,8 @@ final class ONEApi {
     // MARK: 签名
 
     private func nextTs() -> String {
+        lock.lock()
+        defer { lock.unlock() }
         var t = Int64(Date().timeIntervalSince1970)
         if t <= lastTs { t = lastTs + 1 }
         lastTs = t
@@ -408,6 +410,111 @@ final class ONEApi {
     func detail(_ id: String) -> [String: Any] {
         return call("/v2.5/article/detail", "id=\(pctEnc(id))",
                     accept: "application/vnd.apple.mpegurl")["data"] as? [String: Any] ?? [:]
+    }
+
+    // MARK: 完整直链扫描
+
+    private func postTo(_ h: String, _ path: String, _ form: String, _ accept: String) -> [String: Any] {
+        var req = URLRequest(url: URL(string: h + path)!)
+        req.httpMethod = "POST"
+        let ts = nextTs()
+        req.setValue("3", forHTTPHeaderField: "platform")
+        req.setValue(uuid, forHTTPHeaderField: "uuid")
+        req.setValue(ts, forHTTPHeaderField: "timestamp")
+        req.setValue(token, forHTTPHeaderField: "token")
+        req.setValue(ONEConst.appVersion, forHTTPHeaderField: "app-version")
+        req.setValue(sign(ts), forHTTPHeaderField: "sign")
+        req.setValue(userKey, forHTTPHeaderField: "user-key")
+        req.setValue("0.0.0.0", forHTTPHeaderField: "ip")
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        req.setValue(accept, forHTTPHeaderField: "Accept")
+        req.setValue("https://j7tu.com", forHTTPHeaderField: "Origin")
+        req.setValue("https://j7tu.com/", forHTTPHeaderField: "Referer")
+        req.httpBody = Data(encForm(form).utf8)
+
+        let sem = DispatchSemaphore(value: 0)
+        var resp: [String: Any] = [:]
+        let task = session.dataTask(with: req) { data, response, error in
+            defer { sem.signal() }
+            guard error == nil else { return }
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 { return }
+            guard let data = data, let txt = String(data: data, encoding: .utf8) else { return }
+            let js = self.decBody(txt)
+            let code = js["code"] as? Int ?? -1
+            if code == 200 || code == 0 { resp = js }
+        }
+        task.resume()
+        if sem.wait(timeout: .now() + 12) == .timedOut { task.cancel() }
+        return resp
+    }
+
+    private var fullCache: [String: (TimeInterval, [String: Any], Bool)] = [:]
+
+    private func storeFull(_ id: String, _ data: [String: Any], _ has: Bool) {
+        lock.lock()
+        fullCache[id] = (Date().timeIntervalSince1970, data, has)
+        if fullCache.count > 200 {
+            for k in Array(fullCache.keys.prefix(50)) { fullCache.removeValue(forKey: k) }
+        }
+        lock.unlock()
+    }
+
+    /// 取详情并尽量拿到完整直链 video_download。
+    /// 第一次就带 type=video；没有完整直链时 9 个节点并发扫、最多 4 轮。
+    /// 缓存：命中完整版 10 分钟，未命中 1 分钟。
+    func detailVideo(_ id: String) -> [String: Any] {
+        let now = Date().timeIntervalSince1970
+        lock.lock()
+        if let c = fullCache[id], now - c.0 < (c.2 ? 600 : 60) {
+            let d = c.1
+            lock.unlock()
+            return d
+        }
+        lock.unlock()
+
+        let form = "id=\(pctEnc(id))&type=video"
+        let accept = "application/vnd.apple.mpegurl"
+        var best: [String: Any] = [:]
+        let host0 = host.isEmpty ? ONEConst.hosts[0] : host
+        let first = postTo(host0, "/v2.5/article/detail", form, accept)
+        if let d = first["data"] as? [String: Any], !d.isEmpty {
+            best = d
+            if !(d["video_download"] as? String ?? "").isEmpty {
+                storeFull(id, d, true)
+                return d
+            }
+        }
+
+        for _ in 0..<4 {
+            var found: [String: Any]?
+            var firstData: [String: Any]?
+            let resLock = NSLock()
+            let group = DispatchGroup()
+            for h in ONEConst.hosts {
+                group.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let js = self.postTo(h, "/v2.5/article/detail", form, accept)
+                    let d = js["data"] as? [String: Any] ?? [:]
+                    resLock.lock()
+                    if !d.isEmpty {
+                        if firstData == nil { firstData = d }
+                        if found == nil && !(d["video_download"] as? String ?? "").isEmpty {
+                            found = d
+                        }
+                    }
+                    resLock.unlock()
+                    group.leave()
+                }
+            }
+            group.wait()
+            if let f = found {
+                storeFull(id, f, true)
+                return f
+            }
+            if best.isEmpty, let fd = firstData { best = fd }
+        }
+        if !best.isEmpty { storeFull(id, best, false) }
+        return best
     }
 
     func search(_ kw: String, page: Int) -> [ONEItem] {
