@@ -197,7 +197,7 @@ final class VodController: UIViewController, UITextFieldDelegate {
         chipScroll.showsHorizontalScrollIndicator = false
         chipScroll.alwaysBounceHorizontal = true
         chipStack.axis = .horizontal
-        chipStack.spacing = 8
+        chipStack.spacing = 4
         chipStack.alignment = .center
         chipScroll.addSubview(chipStack)
         view.addSubview(chipScroll)
@@ -206,7 +206,7 @@ final class VodController: UIViewController, UITextFieldDelegate {
         byDate.setTitle("按发布时间", for: .normal)
         byHot.setTitle("按最受欢迎", for: .normal)
         for b in [byDate, byHot] {
-            b.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
+            b.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
         }
         byDate.addTarget(self, action: #selector(tapDate), for: .touchUpInside)
         byHot.addTarget(self, action: #selector(tapHot), for: .touchUpInside)
@@ -226,12 +226,12 @@ final class VodController: UIViewController, UITextFieldDelegate {
             search.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             search.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
             search.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            search.heightAnchor.constraint(equalToConstant: 40),
+            search.heightAnchor.constraint(equalToConstant: 38),
 
             chipScroll.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 8),
             chipScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             chipScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            chipScroll.heightAnchor.constraint(equalToConstant: 42),
+            chipScroll.heightAnchor.constraint(equalToConstant: 36),
 
             chipStack.topAnchor.constraint(equalTo: chipScroll.contentLayoutGuide.topAnchor),
             chipStack.bottomAnchor.constraint(equalTo: chipScroll.contentLayoutGuide.bottomAnchor),
@@ -242,7 +242,7 @@ final class VodController: UIViewController, UITextFieldDelegate {
             sortBar.topAnchor.constraint(equalTo: chipScroll.bottomAnchor, constant: 2),
             sortBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
             sortBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            sortBar.heightAnchor.constraint(equalToConstant: 38),
+            sortBar.heightAnchor.constraint(equalToConstant: 34),
 
             content.view.topAnchor.constraint(equalTo: sortBar.bottomAnchor, constant: 2),
             content.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -258,9 +258,9 @@ final class VodController: UIViewController, UITextFieldDelegate {
         for (i, t) in tagList.enumerated() {
             let b = UIButton(type: .system)
             b.setTitle(t.1, for: .normal)
-            b.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
-            b.contentEdgeInsets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
-            b.layer.cornerRadius = 17
+            b.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
+            b.contentEdgeInsets = UIEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+            b.layer.cornerRadius = 14
             b.tag = i
             b.addTarget(self, action: #selector(tapChip(_:)), for: .touchUpInside)
             chips.append(b)
@@ -390,48 +390,39 @@ final class FavController: UIViewController, UITableViewDataSource, UITableViewD
 // MARK: - 我的
 
 final class MeController: UIViewController {
-    private let label = UILabel()
+    private let nameLabel = UILabel()
+    private let tipLabel = UILabel()
+    private let verLabel = UILabel()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        label.textColor = .white
-        label.numberOfLines = 0
-        label.font = .systemFont(ofSize: 16)
-        label.textAlignment = .left
-        view.addSubview(label)
-        label.translatesAutoresizingMaskIntoConstraints = false
+
+        nameLabel.textColor = .white
+        nameLabel.font = .boldSystemFont(ofSize: 24)
+        nameLabel.text = "健cj"
+
+        tipLabel.textColor = UIColor(red: 0.78, green: 0.82, blue: 0.85, alpha: 1)
+        tipLabel.font = .systemFont(ofSize: 16)
+        tipLabel.numberOfLines = 0
+        tipLabel.text = "免费使用，如遇收费请退款"
+
+        verLabel.textColor = UIColor(red: 0.47, green: 0.50, blue: 0.55, alpha: 1)
+        verLabel.font = .systemFont(ofSize: 14)
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        verLabel.text = "版本号 " + v
+
+        let stack = UIStackView(arrangedSubviews: [nameLabel, tipLabel, verLabel])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.alignment = .leading
+        view.addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 24),
-            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20)
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 28),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20)
         ])
-        refresh()
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        refresh()
-    }
-
-    private func refresh() {
-        let s = ONESession.load()
-        var lines: [String] = []
-        lines.append("ONE 客户端（iOS）")
-        lines.append("")
-        lines.append("登录状态：" + (s.token.isEmpty ? "游客" : "已登录"))
-        if !s.nick.isEmpty { lines.append("昵称：" + s.nick) }
-        lines.append("")
-        lines.append("协议版本：app-version \(ONEConst.appVersion)")
-        lines.append("接口中心：" + (ONEApi.shared.host.isEmpty ? "未连接" : ONEApi.shared.host))
-        lines.append("初始化：" + (ONEApi.shared.isBooted ? "已就绪" : "未完成"))
-        if !ONEApi.shared.lastError.isEmpty {
-            lines.append("最后错误：" + ONEApi.shared.lastError)
-        }
-        lines.append("")
-        lines.append("首页 / 发现 / 点播 / 收藏")
-        lines.append("详情页点视频可播放完整直链；播放器里可切字幕、倍速、显示模式、全屏。")
-        label.text = lines.joined(separator: "\n")
     }
 }
 
